@@ -14,6 +14,7 @@ class BarangMasuk extends Model
 
     protected $fillable = [
         'id_po',
+        'id_pengajuan',
         'id_supplier',
         'tanggal',
         'nama_penerima',
@@ -26,6 +27,11 @@ class BarangMasuk extends Model
     public function detail()
     {
         return $this->hasMany(BarangMasukDetail::class, 'id_masuk');
+    }
+
+    public function pengajuan()
+    {
+        return $this->belongsTo(PengajuanBarang::class, 'id_pengajuan');
     }
 
     public function supplier()

@@ -80,6 +80,7 @@ Route::middleware(['auth', LogAktifitasMiddleware::class])->prefix('admin')->gro
     });
 
     Route::prefix('gudang')->group(function () {
+        Route::get('barang-masuk/pengajuan/{id}/detail', [BarangMasukController::class, 'detailPengajuan'])->name('barang-masuk.pengajuan.detail');
         Route::resource('barang-masuk', BarangMasukController::class);
         Route::get('barang-masuk/{barang_masuk}/nota', [BarangMasukController::class, 'nota'])->name('barang-masuk.nota');
         Route::get('barang-masuk/{barang_masuk}/payment-info', [BarangMasukController::class, 'paymentInfo'])->name('barang-masuk.payment-info');

@@ -4,7 +4,7 @@ namespace App\Services;
 
 use App\Models\KategoriTransaksi;
 use App\Models\Pengeluaran;
-use Illuminate\Support\Facades\Log;
+use RuntimeException;
 
 class KeuanganProyekService
 {
@@ -21,14 +21,12 @@ class KeuanganProyekService
     /**
      * Catat pengeluaran proyek ke tabel keuangan bersama.
      */
-    public static function catat(string $sumber, int $refId, string $tanggal, int $nominal, string $keterangan = '', ?int $idProject = null, ?string $lampiran = null): ?int
+    public static function catat(string $sumber, int $refId, string $tanggal, int $nominal, string $keterangan = '', ?int $idProject = null, ?string $lampiran = null): int
     {
         $kategoriId = self::kategoriId($sumber);
 
         if (!$kategoriId) {
-            Log::error('KeuanganProyekService: kategori transaksi tidak ditemukan untuk sumber ' . $sumber);
-
-            return null;
+            throw new RuntimeException('Kategori transaksi untuk sumber ' . $sumber . ' tidak ditemukan.');
         }
 
         $row = Pengeluaran::create([
@@ -87,6 +85,8 @@ class KeuanganProyekService
             return null;
         }
 
-        return KategoriTransaksi::where('kode', $kode)->value('id');
+        $kategoriId = KategoriTransaksi::where('kode', $kode)->value('id');
+
+        return $kategoriId === null ? null : (int) $kategoriId;
     }
 }

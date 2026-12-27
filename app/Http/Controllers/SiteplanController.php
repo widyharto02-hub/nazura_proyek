@@ -3,11 +3,12 @@ namespace App\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Models\BarangKeluar;
+use App\Models\Konfigurasi;
 use App\Models\KavlingPeta;
 use App\Models\LokasiKavling;
+use App\Models\MasterSVG;
 use App\Models\MasterProjectDetail;
 use App\Models\SettingProyek;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use TCPDF;
 
@@ -95,7 +96,7 @@ class SiteplanController extends Controller
 
     private function generateSVG($id_lokasi, $width = 500, $height = 200)
     {
-        $svg = DB::table('master_svg')->where('id_lokasi', $id_lokasi)->first();
+        $svg = MasterSVG::where('id_lokasi', $id_lokasi)->first();
         if (! $svg) {
             abort(404, "Data master_svg tidak ditemukan");
         }
@@ -106,10 +107,10 @@ class SiteplanController extends Controller
         $header = str_replace(['[[lebar]]', '[[tinggi]]'], [$width, $height], $svg->header_svg);
         echo $header;
 
-        $kavlings = DB::table('kavling_peta as k')
-            ->leftJoin('setting_proyek as sp', 'k.id_kavling', '=', 'sp.id_kavling')
-            ->where('k.id_lokasi', $id_lokasi)
-            ->select('k.*', 'sp.status as setting_status')
+        $kavlings = KavlingPeta::query()
+            ->leftJoin('setting_proyek as sp', 'kavling_peta.id_kavling', '=', 'sp.id_kavling')
+            ->where('kavling_peta.id_lokasi', $id_lokasi)
+            ->select('kavling_peta.*', 'sp.status as setting_status')
             ->get();
 
         foreach ($kavlings as $pt) {
@@ -130,8 +131,8 @@ class SiteplanController extends Controller
 
     public function cetakPDF($id_lokasi)
     {
-        $namaPerusahaan = DB::table('konfigurasi_proyek')->value('nama_perusahaan');
-        $lokasi         = DB::table('lokasi_kavling')->where('id_lokasi', $id_lokasi)->first();
+        $namaPerusahaan = Konfigurasi::value('nama_perusahaan') ?: 'Dealaska';
+        $lokasi         = LokasiKavling::find($id_lokasi);
         $namaKavling    = $lokasi->nama_kavling ?? '-';
         $periodeCetak   = now()->translatedFormat('d F Y');
 

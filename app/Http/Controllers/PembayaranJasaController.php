@@ -9,6 +9,7 @@ use App\Models\PembayaranJasa;
 use App\Models\SettingProyek;
 use App\Models\Tukang;
 use App\Services\KeuanganProyekService;
+use App\Services\PersentaseService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -555,7 +556,7 @@ class PembayaranJasaController extends Controller
             ->sum('jumlah_bayar');
 
         $sisaBayar = max($rabJasa - $totalBayar, 0);
-        $persentaseBayar = $rabJasa > 0 ? min(round(($totalBayar / $rabJasa) * 100, 2), 100) : 0;
+        $persentaseBayar = PersentaseService::hitung($totalBayar, $rabJasa);
         $status = $this->buildStatusSummary($rabJasa, $totalBayar);
 
         return [
@@ -646,7 +647,7 @@ class PembayaranJasaController extends Controller
 
         $totalBayar = (int) $paidQuery->sum('jumlah_bayar');
         $sisaBayar = max($rabJasa - $totalBayar, 0);
-        $persentaseBayar = $rabJasa > 0 ? min(round(($totalBayar / $rabJasa) * 100, 2), 100) : 0;
+        $persentaseBayar = PersentaseService::hitung($totalBayar, $rabJasa);
         $status = $this->buildStatusSummary($rabJasa, $totalBayar);
 
         return [

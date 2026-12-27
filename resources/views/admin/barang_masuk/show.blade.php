@@ -33,6 +33,34 @@
                                     </div>
 
                                     <div class="row mb-3">
+                                        <label for="sumber_pengadaan" class="col-sm-2 col-form-label">Sumber Pengadaan</label>
+                                        <div class="col-sm-4">
+                                            <select class="form-control" name="sumber_pengadaan" id="sumber_pengadaan"
+                                                {{ $isLunas ? 'disabled' : '' }}>
+                                                <option value="tanpa_pengajuan" @selected(!$data->id_pengajuan)>Tanpa Pengajuan</option>
+                                                <option value="dari_pengajuan" @selected($data->id_pengajuan)>Dari Pengajuan</option>
+                                            </select>
+                                        </div>
+                                    </div>
+
+                                    <div class="row mb-3 {{ $data->id_pengajuan ? '' : 'd-none' }}" id="pengajuanWrapper">
+                                        <label for="id_pengajuan" class="col-sm-2 col-form-label">Pengajuan Barang</label>
+                                        <div class="col-sm-6">
+                                            <select class="form-control" name="id_pengajuan" id="id_pengajuan"
+                                                {{ $isLunas ? 'disabled' : '' }}>
+                                                <option value="">Pilih Pengajuan Barang</option>
+                                                @foreach ($pengajuanList as $pengajuan)
+                                                    <option value="{{ $pengajuan->id }}"
+                                                        data-supplier="{{ $pengajuan->id_supplier }}"
+                                                        @selected((int) $data->id_pengajuan === (int) $pengajuan->id)>
+                                                        PB-{{ str_pad($pengajuan->id, 5, '0', STR_PAD_LEFT) }} · {{ $pengajuan->tanggal }} · {{ $pengajuan->supplier?->nama ?? 'Supplier tidak diketahui' }}
+                                                    </option>
+                                                @endforeach
+                                            </select>
+                                        </div>
+                                    </div>
+
+                                    <div class="row mb-3">
                                         <label for="id_supplier" class="col-sm-2 col-form-label">Supplier</label>
                                         <div class="col-sm-4">
                                             <select class="form-select select-supplier" name="id_supplier" id="id_supplier"
@@ -333,6 +361,40 @@
             refreshSummary();
         }
 
+        function loadPengajuan(idPengajuan) {
+            if (!idPengajuan || isReadOnly) {
+                return;
+            }
+
+            $.get('{{ route('barang-masuk.pengajuan.detail', ['id' => ':id']) }}'.replace(':id', idPengajuan))
+                .done(function(response) {
+                    if (response.status !== 'success') {
+                        toastr.error(response.message || 'Data pengajuan tidak dapat dimuat.');
+                        return;
+                    }
+
+                    $('#barangTable tbody').empty();
+                    response.data.details.forEach(function(detail) {
+                        addRow(detail);
+                    });
+                    $('#id_supplier').val(String(response.data.id_supplier)).trigger('change');
+                    refreshRowNumbers();
+                    refreshSummary();
+                })
+                .fail(function(xhr) {
+                    toastr.error(xhr.responseJSON?.message || 'Gagal memuat detail pengajuan barang.');
+                });
+        }
+
+        function togglePengajuan() {
+            const dariPengajuan = $('#sumber_pengadaan').val() === 'dari_pengajuan';
+            $('#pengajuanWrapper').toggleClass('d-none', !dariPengajuan);
+
+            if (!dariPengajuan) {
+                $('#id_pengajuan').val('').trigger('change');
+            }
+        }
+
         function updateSatuanField(selectEl) {
             const satuan = selectEl.find('option:selected').data('satuan') || '';
             selectEl.closest('tr').find('.satuan-field').val(satuan);
@@ -494,6 +556,18 @@
                 width: '100%'
             });
 
+            $('#sumber_pengadaan').select2({
+                theme: 'bootstrap4',
+                minimumResultsForSearch: Infinity,
+                width: '100%'
+            });
+
+            $('#id_pengajuan').select2({
+                theme: 'bootstrap4',
+                placeholder: 'Pilih Pengajuan Barang',
+                width: '100%'
+            });
+
             if (isReadOnly) {
                 $('#id_supplier').prop('disabled', true).trigger('change.select2');
             }
@@ -504,7 +578,14 @@
                 addRow();
             }
 
+            togglePengajuan();
+
             renderLampiranPreview();
+        });
+
+        $('#sumber_pengadaan').on('change', togglePengajuan);
+        $('#id_pengajuan').on('change', function() {
+            loadPengajuan($(this).val());
         });
 
         $('#addRowBtn').on('click', function() {

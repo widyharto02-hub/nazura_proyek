@@ -9,6 +9,8 @@ use App\Models\MasterProject;
 use App\Models\MasterProjectDetail;
 use App\Models\PembayaranJasa;
 use App\Models\SettingProyek;
+use App\Services\PersentaseService;
+use App\Services\RealisasiMaterialService;
 use Illuminate\Http\Request;
 use Yajra\DataTables\Facades\DataTables;
 
@@ -30,12 +32,8 @@ class MonitoringPembangunanController extends Controller
                 ->groupBy('id_master_project')
                 ->pluck('total', 'id_master_project');
 
-            $realisasiTotals = BarangKeluar::query()
-                ->join('barang_keluar_detail as d', 'barang_keluar.id', '=', 'd.id_barang_keluar')
-                ->join('barang as b', 'd.id_barang', '=', 'b.id')
-                ->selectRaw('barang_keluar.id_kavling, SUM(d.jumlah * b.harga_beli) as total')
-                ->groupBy('barang_keluar.id_kavling')
-                ->pluck('total', 'barang_keluar.id_kavling');
+            $realisasiMaterialService = app(RealisasiMaterialService::class);
+            $realisasiTotals = $realisasiMaterialService->totalPerUnit();
 
             $realisasiJasaTotals = PembayaranJasa::query()
                 ->selectRaw('id_setting_proyek, SUM(jumlah_bayar) as total')
@@ -48,13 +46,7 @@ class MonitoringPembangunanController extends Controller
                     ->orderBy('id', 'desc')
                     ->get();
 
-                $realisasiNonUnitTotals = BarangKeluar::query()
-                    ->join('barang_keluar_detail as d', 'barang_keluar.id', '=', 'd.id_barang_keluar')
-                    ->join('barang as b', 'd.id_barang', '=', 'b.id')
-                    ->whereNotNull('barang_keluar.id_project')
-                    ->selectRaw('barang_keluar.id_project, SUM(d.jumlah * b.harga_beli) as total')
-                    ->groupBy('barang_keluar.id_project')
-                    ->pluck('total', 'barang_keluar.id_project');
+                $realisasiNonUnitTotals = $realisasiMaterialService->totalPerProject();
 
                 return DataTables::of($data)
                     ->addIndexColumn()
@@ -171,19 +163,22 @@ class MonitoringPembangunanController extends Controller
             ->where('id_master_project', $setting->id_master_project)
             ->where('tipe', 'material')
             ->orderBy('id')
-            ->get();
+            ->get()
+            ->groupBy(fn ($item) => $this->materialKey($item->id_master_project_pekerjaan, $item->id_barang))
+            ->map(fn ($items) => $this->gabungkanRabMaterial($items))
+            ->values();
 
         $realisasiItems = BarangKeluar::query()
             ->join('barang_keluar_detail as d', 'barang_keluar.id', '=', 'd.id_barang_keluar')
             ->leftJoin('barang as b', 'd.id_barang', '=', 'b.id')
             ->where('barang_keluar.id_kavling', $setting->id_kavling)
-            ->selectRaw("d.id_barang, COALESCE(b.nama, CONCAT('Barang #', d.id_barang)) as nama_barang, COALESCE(b.harga_beli, 0) as harga_satuan, SUM(d.jumlah) as total_jumlah")
-            ->groupBy('d.id_barang', 'b.nama', 'b.harga_beli')
+            ->selectRaw("d.id_barang, d.id_master_project_pekerjaan, COALESCE(b.nama, CONCAT('Barang #', d.id_barang)) as nama_barang, COALESCE(b.harga_beli, 0) as harga_satuan, SUM(d.jumlah) as total_jumlah")
+            ->groupBy('d.id_barang', 'd.id_master_project_pekerjaan', 'b.nama', 'b.harga_beli')
             ->get()
-            ->keyBy('id_barang');
+            ->keyBy(fn ($item) => $this->materialKey($item->id_master_project_pekerjaan, $item->id_barang));
 
         $rows = [];
-        $usedBarang = [];
+        $usedMaterialKeys = [];
         $totals = [
             'rab_qty' => 0,
             'rab_sub_total' => 0,
@@ -193,13 +188,13 @@ class MonitoringPembangunanController extends Controller
         $no = 1;
 
         foreach ($rabItems as $item) {
-            $realisasi = $item->id_barang ? $realisasiItems->get($item->id_barang) : null;
+            $materialKey = $this->materialKey($item->id_master_project_pekerjaan, $item->id_barang);
+            $realisasi = $item->id_barang ? $realisasiItems->get($materialKey) : null;
             $rabQty = (float) ($item->qty ?? 0);
             $hargaSatuan = (int) ($item->harga_satuan ?? 0);
             $rabSubTotal = (int) ($item->sub_total ?? round($rabQty * $hargaSatuan));
             $realisasiQty = (float) ($realisasi->total_jumlah ?? 0);
-            $realisasiHargaSatuan = $realisasi ? (int) ($realisasi->harga_satuan ?? 0) : $hargaSatuan;
-            $realisasiSubTotal = (int) round($realisasiQty * $realisasiHargaSatuan);
+            $realisasiSubTotal = (int) round($realisasiQty * $hargaSatuan);
 
             $rows[] = [
                 'no' => $no++,
@@ -213,7 +208,7 @@ class MonitoringPembangunanController extends Controller
             ];
 
             if ($item->id_barang) {
-                $usedBarang[] = (string) $item->id_barang;
+                $usedMaterialKeys[] = $materialKey;
             }
 
             $totals['rab_qty'] += $rabQty;
@@ -222,8 +217,8 @@ class MonitoringPembangunanController extends Controller
             $totals['realisasi_sub_total'] += $realisasiSubTotal;
         }
 
-        foreach ($realisasiItems as $idBarang => $item) {
-            if (in_array((string) $idBarang, $usedBarang, true)) {
+        foreach ($realisasiItems as $materialKey => $item) {
+            if (in_array($materialKey, $usedMaterialKeys, true)) {
                 continue;
             }
 
@@ -285,19 +280,22 @@ class MonitoringPembangunanController extends Controller
             ->where('id_master_project', $project->id)
             ->where('tipe', 'material')
             ->orderBy('id')
-            ->get();
+            ->get()
+            ->groupBy(fn ($item) => $this->materialKey($item->id_master_project_pekerjaan, $item->id_barang))
+            ->map(fn ($items) => $this->gabungkanRabMaterial($items))
+            ->values();
 
         $realisasiItems = BarangKeluar::query()
             ->join('barang_keluar_detail as d', 'barang_keluar.id', '=', 'd.id_barang_keluar')
             ->leftJoin('barang as b', 'd.id_barang', '=', 'b.id')
             ->where('barang_keluar.id_project', $project->id)
-            ->selectRaw("d.id_barang, COALESCE(b.nama, CONCAT('Barang #', d.id_barang)) as nama_barang, COALESCE(b.harga_beli, 0) as harga_satuan, SUM(d.jumlah) as total_jumlah")
-            ->groupBy('d.id_barang', 'b.nama', 'b.harga_beli')
+            ->selectRaw("d.id_barang, d.id_master_project_pekerjaan, COALESCE(b.nama, CONCAT('Barang #', d.id_barang)) as nama_barang, COALESCE(b.harga_beli, 0) as harga_satuan, SUM(d.jumlah) as total_jumlah")
+            ->groupBy('d.id_barang', 'd.id_master_project_pekerjaan', 'b.nama', 'b.harga_beli')
             ->get()
-            ->keyBy('id_barang');
+            ->keyBy(fn ($item) => $this->materialKey($item->id_master_project_pekerjaan, $item->id_barang));
 
         $rows = [];
-        $usedBarang = [];
+        $usedMaterialKeys = [];
         $totals = [
             'rab_qty' => 0,
             'rab_sub_total' => 0,
@@ -307,13 +305,13 @@ class MonitoringPembangunanController extends Controller
         $no = 1;
 
         foreach ($rabItems as $item) {
-            $realisasi = $item->id_barang ? $realisasiItems->get($item->id_barang) : null;
+            $materialKey = $this->materialKey($item->id_master_project_pekerjaan, $item->id_barang);
+            $realisasi = $item->id_barang ? $realisasiItems->get($materialKey) : null;
             $rabQty = (float) ($item->qty ?? 0);
             $hargaSatuan = (int) ($item->harga_satuan ?? 0);
             $rabSubTotal = (int) ($item->sub_total ?? round($rabQty * $hargaSatuan));
             $realisasiQty = (float) ($realisasi->total_jumlah ?? 0);
-            $realisasiHargaSatuan = $realisasi ? (int) ($realisasi->harga_satuan ?? 0) : $hargaSatuan;
-            $realisasiSubTotal = (int) round($realisasiQty * $realisasiHargaSatuan);
+            $realisasiSubTotal = (int) round($realisasiQty * $hargaSatuan);
 
             $rows[] = [
                 'no' => $no++,
@@ -327,7 +325,7 @@ class MonitoringPembangunanController extends Controller
             ];
 
             if ($item->id_barang) {
-                $usedBarang[] = (string) $item->id_barang;
+                $usedMaterialKeys[] = $materialKey;
             }
 
             $totals['rab_qty'] += $rabQty;
@@ -336,8 +334,8 @@ class MonitoringPembangunanController extends Controller
             $totals['realisasi_sub_total'] += $realisasiSubTotal;
         }
 
-        foreach ($realisasiItems as $idBarang => $item) {
-            if (in_array((string) $idBarang, $usedBarang, true)) {
+        foreach ($realisasiItems as $materialKey => $item) {
+            if (in_array($materialKey, $usedMaterialKeys, true)) {
                 continue;
             }
 
@@ -399,6 +397,23 @@ class MonitoringPembangunanController extends Controller
         };
     }
 
+    private function materialKey($idPekerjaan, $idBarang): string
+    {
+        return ($idPekerjaan ?? 'tanpa-pekerjaan') . ':' . ($idBarang ?? 'tanpa-barang');
+    }
+
+    private function gabungkanRabMaterial($items): MasterProjectDetail
+    {
+        $gabungan = clone $items->first();
+        $gabungan->qty = $items->sum(fn ($item) => (float) ($item->qty ?? 0));
+        $gabungan->sub_total = $items->sum(fn ($item) => (int) ($item->sub_total ?? round((float) $item->qty * (float) $item->harga_satuan)));
+        $gabungan->harga_satuan = $gabungan->qty > 0
+            ? (int) round($gabungan->sub_total / $gabungan->qty)
+            : (int) ($gabungan->harga_satuan ?? 0);
+
+        return $gabungan;
+    }
+
     private function formatRupiah(int $value): string
     {
         return 'Rp ' . number_format($value, 0, ',', '.');
@@ -417,12 +432,7 @@ class MonitoringPembangunanController extends Controller
 
     private function calculatePercentage($actual, $target): float
     {
-        $targetValue = (float) $target;
-        if ($targetValue <= 0) {
-            return 0;
-        }
-
-        return ((float) $actual / $targetValue) * 100;
+        return PersentaseService::hitung($actual, $target);
     }
 }
 

@@ -2,11 +2,10 @@
 
 namespace App\Http\Controllers\Laporan;
 
-use App\Models\BarangKeluar;
 use App\Models\MasterProjectDetail;
 use App\Models\PembayaranJasa;
 use App\Models\SettingProyek;
-use Illuminate\Support\Facades\DB;
+use App\Services\RealisasiMaterialService;
 
 class ProgresUnitController extends BaseLaporanController
 {
@@ -68,12 +67,11 @@ class ProgresUnitController extends BaseLaporanController
                 ->where('tipe', 'jasa')
                 ->sum('sub_total');
 
-            $realisasiMaterial = (int) BarangKeluar::query()
-                ->join('barang_keluar_detail as d', 'barang_keluar.id', '=', 'd.id_barang_keluar')
-                ->join('barang as b', 'd.id_barang', '=', 'b.id')
-                ->where('barang_keluar.id_kavling', $setting->id_kavling)
-                ->whereBetween('barang_keluar.tanggal', [$period['dari'], $period['sampai']])
-                ->sum(DB::raw('d.jumlah * b.harga_beli'));
+            $realisasiMaterial = app(RealisasiMaterialService::class)->totalUntukUnit(
+                (int) $setting->id_kavling,
+                $period['dari'],
+                $period['sampai']
+            );
 
             $realisasiJasa = (int) PembayaranJasa::where('id_setting_proyek', $setting->id)
                 ->whereBetween('tanggal_pembayaran', [$period['dari'], $period['sampai']])

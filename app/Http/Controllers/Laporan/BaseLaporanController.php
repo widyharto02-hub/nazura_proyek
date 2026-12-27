@@ -10,6 +10,7 @@ use App\Models\LokasiKavling;
 use App\Models\PembayaranJasa;
 use App\Models\PembayaranTukang;
 use App\Services\ExportService;
+use App\Services\PersentaseService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -263,11 +264,7 @@ abstract class BaseLaporanController extends Controller
 
     protected function persen(int $actual, int $target): float
     {
-        if ($target <= 0) {
-            return 0;
-        }
-
-        return round(((float) $actual / $target) * 100, 2);
+        return PersentaseService::hitung($actual, $target);
     }
 
     protected function persenLabel(float $value): string

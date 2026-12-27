@@ -8,6 +8,7 @@ use App\Models\Barang;
 use App\Models\BarangMasuk;
 use App\Models\BarangMasukDetail;
 use App\Models\BarangMasukPembayaran;
+use App\Models\PengajuanBarang;
 use App\Models\Supplier;
 use App\Services\HargaBarangService;
 use App\Services\KeuanganProyekService;
@@ -102,8 +103,41 @@ class BarangMasukController extends Controller
     {
         $supplierList = Supplier::orderBy('nama')->get();
         $barangList = Barang::with('satuan')->orderBy('nama')->get();
+        $pengajuanList = PengajuanBarang::with('supplier')
+            ->where('status', 1)
+            ->orderByDesc('tanggal')
+            ->orderByDesc('id')
+            ->get();
 
-        return view('admin.barang_masuk.create', compact('supplierList', 'barangList'));
+        return view('admin.barang_masuk.create', compact('supplierList', 'barangList', 'pengajuanList'));
+    }
+
+    public function detailPengajuan(string $id)
+    {
+        $pengajuan = PengajuanBarang::with(['supplier', 'detail.barang.satuan'])->findOrFail($id);
+
+        if ((int) $pengajuan->status !== 1) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Pengajuan barang harus disetujui sebelum digunakan untuk Barang Masuk.',
+            ], 422);
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'data' => [
+                'id' => $pengajuan->id,
+                'id_supplier' => $pengajuan->id_supplier,
+                'tanggal' => $pengajuan->tanggal,
+                'details' => $pengajuan->detail->map(fn ($detail) => [
+                    'id_barang' => $detail->id_barang,
+                    'jumlah' => (int) $detail->jumlah,
+                    'harga_beli' => (int) $detail->harga_beli,
+                    'keterangan' => $detail->keterangan,
+                    'satuan' => $detail->barang?->satuan?->nama_satuan ?? '',
+                ])->values(),
+            ],
+        ]);
     }
 
     public function validateJumlah(Request $request)
@@ -113,10 +147,18 @@ class BarangMasukController extends Controller
 
     public function show(string $id)
     {
-        $data = BarangMasuk::with(['lampiran', 'pembayaran'])->findOrFail($id);
+        $data = BarangMasuk::with(['lampiran', 'pembayaran', 'pengajuan'])->findOrFail($id);
         $detailList = BarangMasukDetail::where('id_masuk', $data->id)->orderBy('id')->get();
         $supplierList = Supplier::orderBy('nama')->get();
         $barangList = Barang::with('satuan')->orderBy('nama')->get();
+        $pengajuanList = PengajuanBarang::with('supplier')
+            ->where(function ($query) use ($data) {
+                $query->where('status', 1)
+                    ->orWhere('id', $data->id_pengajuan);
+            })
+            ->orderByDesc('tanggal')
+            ->orderByDesc('id')
+            ->get();
         $selectedSupplierId = $data->id_supplier;
         $legacyAttachment = null;
 
@@ -125,6 +167,7 @@ class BarangMasukController extends Controller
             'detailList',
             'supplierList',
             'barangList',
+            'pengajuanList',
             'selectedSupplierId',
             'legacyAttachment'
         ));
@@ -217,6 +260,8 @@ class BarangMasukController extends Controller
     public function store(Request $request)
     {
         $request->validate($this->rules(), $this->messages());
+        $pengajuan = $this->resolvePengajuan($request);
+        $this->validateSupplierPengajuan($request, $pengajuan);
 
         DB::beginTransaction();
         $storedFiles = [];
@@ -225,6 +270,7 @@ class BarangMasukController extends Controller
 
             $data = BarangMasuk::create([
                 'id_po' => null,
+                'id_pengajuan' => $pengajuan?->id,
                 'id_supplier' => $request->id_supplier,
                 'tanggal' => $request->tanggal,
                 'nama_penerima' => $request->nama_penerima,
@@ -275,6 +321,8 @@ class BarangMasukController extends Controller
         }
 
         $request->validate($this->rules(), $this->messages());
+        $pengajuan = $this->resolvePengajuan($request, $data->id_pengajuan);
+        $this->validateSupplierPengajuan($request, $pengajuan);
 
         DB::beginTransaction();
         $storedFiles = [];
@@ -284,6 +332,7 @@ class BarangMasukController extends Controller
 
             $data->update([
                 'id_supplier' => $request->id_supplier,
+                'id_pengajuan' => $pengajuan?->id,
                 'tanggal' => $request->tanggal,
                 'nama_penerima' => $request->nama_penerima,
                 'id_po' => null,
@@ -488,6 +537,8 @@ class BarangMasukController extends Controller
     private function rules(): array
     {
         return [
+            'sumber_pengadaan' => 'nullable|in:dari_pengajuan,tanpa_pengajuan',
+            'id_pengajuan' => 'nullable|required_if:sumber_pengadaan,dari_pengajuan|exists:pengajuan_barang,id',
             'id_supplier' => 'required|exists:supplier,id',
             'nama_penerima' => 'required|string|max:50',
             'tanggal' => 'required|date',
@@ -509,6 +560,9 @@ class BarangMasukController extends Controller
     private function messages(): array
     {
         return [
+            'sumber_pengadaan.in' => 'Sumber pengadaan tidak valid.',
+            'id_pengajuan.required_if' => 'Pengajuan barang wajib dipilih.',
+            'id_pengajuan.exists' => 'Pengajuan barang tidak ditemukan.',
             'id_supplier.required' => 'Supplier wajib dipilih.',
             'id_supplier.exists' => 'Supplier tidak ditemukan.',
             'nama_penerima.required' => 'Nama penerima harus diisi.',
@@ -524,6 +578,32 @@ class BarangMasukController extends Controller
             'lampiran.*.mimes' => 'Lampiran harus berupa JPG, JPEG, PNG, atau PDF.',
             'lampiran.*.max' => 'Ukuran setiap lampiran maksimal 2MB.',
         ];
+    }
+
+    private function resolvePengajuan(Request $request, ?int $idPengajuanSaatIni = null): ?PengajuanBarang
+    {
+        if ($request->input('sumber_pengadaan') === 'tanpa_pengajuan' || !$request->filled('id_pengajuan')) {
+            return null;
+        }
+
+        $pengajuan = PengajuanBarang::findOrFail($request->id_pengajuan);
+
+        if ((int) $pengajuan->status !== 1 && (int) $pengajuan->id !== $idPengajuanSaatIni) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'id_pengajuan' => 'Pengajuan barang harus disetujui sebelum digunakan untuk Barang Masuk.',
+            ]);
+        }
+
+        return $pengajuan;
+    }
+
+    private function validateSupplierPengajuan(Request $request, ?PengajuanBarang $pengajuan): void
+    {
+        if ($pengajuan && (int) $pengajuan->id_supplier !== (int) $request->id_supplier) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'id_supplier' => 'Supplier Barang Masuk harus sama dengan supplier pada pengajuan barang.',
+            ]);
+        }
     }
 
     private function syncDetail(BarangMasuk $data, Request $request): void
