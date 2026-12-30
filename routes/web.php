@@ -27,6 +27,7 @@ use App\Http\Controllers\Pengaturan\MasterProjectController;
 use App\Http\Controllers\Pengaturan\PenggunaController;
 use App\Http\Controllers\Pengaturan\SettingProyekController;
 use App\Http\Controllers\Pengaturan\TukangController;
+use App\Http\Controllers\RekapHutangSupplierController;
 use App\Http\Controllers\RekapPengeluaranController;
 use App\Http\Controllers\MonitoringPembangunanController;
 use App\Http\Controllers\SiteplanController;
@@ -71,6 +72,9 @@ Route::middleware(['auth', LogAktifitasMiddleware::class])->prefix('admin')->gro
     Route::resource('rekap-pengeluaran', RekapPengeluaranController::class)->only(['index']);
     Route::get('rekap-pengeluaran/data', [RekapPengeluaranController::class, 'data'])->name('rekap-pengeluaran.data');
     Route::get('rekap-pengeluaran/export/{tipe}', [RekapPengeluaranController::class, 'export'])->name('rekap-pengeluaran.export');
+
+    Route::resource('rekap-hutang-supplier', RekapHutangSupplierController::class)->only(['index', 'edit', 'update']);
+    Route::get('rekap-hutang-supplier/{id}/riwayat', [RekapHutangSupplierController::class, 'riwayat'])->name('rekap-hutang-supplier.riwayat');
 
     Route::prefix('master')->group(function () {
         Route::get('barang/{barang}/history', [BarangController::class, 'history'])->name('barang.history');

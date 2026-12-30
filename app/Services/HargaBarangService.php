@@ -14,14 +14,148 @@ class HargaBarangService
 {
     public function handleCreate(BarangMasuk $barangMasuk): void
     {
+        $groupedDetails = $barangMasuk->detail->groupBy('id_barang');
+
+        foreach ($groupedDetails as $barangId => $details) {
+            $barang = Barang::lockForUpdate()->find($barangId);
+
+            if (! $barang) {
+                continue;
+            }
+
+            $qtyBaru = (int) $details->sum('jumlah');
+
+            if ($qtyBaru <= 0) {
+                continue;
+            }
+
+            $stokSesudah = (int) $barang->stok;
+            $stokSebelum = max($stokSesudah - $qtyBaru, 0);
+            $hargaSebelum = (int) $barang->harga_beli;
+            $hargaBaruInput = (int) round($this->resolveUnitPrice($details));
+            $hargaSesudah = $this->calculateAveragePrice($stokSebelum, $hargaSebelum, $qtyBaru, $hargaBaruInput);
+
+            $barang->update([
+                'harga_beli' => $hargaSesudah,
+            ]);
+
+            $this->writeLog([
+                'barang' => $barang,
+                'barang_masuk' => $barangMasuk,
+                'proses' => 'create',
+                'stok_sebelum' => $stokSebelum,
+                'harga_sebelum' => $hargaSebelum,
+                'qty_lama' => 0,
+                'harga_lama' => null,
+                'qty_baru' => $qtyBaru,
+                'harga_baru_input' => $hargaBaruInput,
+                'stok_sesudah' => $stokSesudah,
+                'harga_sesudah' => $hargaSesudah,
+                'keterangan' => 'Harga beli barang dihitung menggunakan rumus rata-rata tertimbang saat barang masuk dibuat.',
+            ]);
+        }
     }
 
     public function handleUpdate(BarangMasuk $barangMasuk, Collection $oldDetails): void
     {
+        $oldGrouped = $oldDetails->groupBy('id_barang');
+        $newGrouped = $barangMasuk->detail->groupBy('id_barang');
+        $barangIds = $oldGrouped->keys()->merge($newGrouped->keys())->unique();
+
+        foreach ($barangIds as $barangId) {
+            $barang = Barang::lockForUpdate()->find($barangId);
+
+            if (! $barang) {
+                continue;
+            }
+
+            $oldItemDetails = $oldGrouped->get($barangId, collect());
+            $newItemDetails = $newGrouped->get($barangId, collect());
+
+            $qtyLama = (int) $oldItemDetails->sum('jumlah');
+            $hargaLama = $qtyLama > 0 ? (int) round($this->resolveUnitPrice($oldItemDetails)) : null;
+            $qtyBaru = (int) $newItemDetails->sum('jumlah');
+            $hargaBaru = $qtyBaru > 0 ? (int) round($this->resolveUnitPrice($newItemDetails)) : null;
+
+            $stokSesudah = (int) $barang->stok;
+            $hargaSebelum = (int) $barang->harga_beli;
+
+            [$hargaSesudah, $stokSebelum, $keterangan] = $this->recalculateFromAnchorOrFallback(
+                $barang,
+                $barangMasuk->id,
+                'update',
+                $qtyLama,
+                $hargaLama,
+                $qtyBaru,
+                $hargaBaru
+            );
+
+            $barang->update([
+                'harga_beli' => $hargaSesudah,
+            ]);
+
+            $this->writeLog([
+                'barang' => $barang,
+                'barang_masuk' => $barangMasuk,
+                'proses' => 'update',
+                'stok_sebelum' => $stokSebelum,
+                'harga_sebelum' => $hargaSebelum,
+                'qty_lama' => $qtyLama,
+                'harga_lama' => $hargaLama,
+                'qty_baru' => $qtyBaru,
+                'harga_baru_input' => $hargaBaru,
+                'stok_sesudah' => $stokSesudah,
+                'harga_sesudah' => $hargaSesudah,
+                'keterangan' => $keterangan,
+            ]);
+        }
     }
 
     public function handleDelete(BarangMasuk $barangMasuk, Collection $deletedDetails): void
     {
+        $groupedDetails = $deletedDetails->groupBy('id_barang');
+
+        foreach ($groupedDetails as $barangId => $details) {
+            $barang = Barang::lockForUpdate()->find($barangId);
+
+            if (! $barang) {
+                continue;
+            }
+
+            $qtyLama = (int) $details->sum('jumlah');
+            $hargaLama = $qtyLama > 0 ? (int) round($this->resolveUnitPrice($details)) : null;
+            $stokSesudah = (int) $barang->stok;
+            $hargaSebelum = (int) $barang->harga_beli;
+
+            [$hargaSesudah, $stokSebelum, $keterangan] = $this->recalculateFromAnchorOrFallback(
+                $barang,
+                $barangMasuk->id,
+                'delete',
+                $qtyLama,
+                $hargaLama,
+                0,
+                null
+            );
+
+            $barang->update([
+                'harga_beli' => $hargaSesudah,
+            ]);
+
+            $this->writeLog([
+                'barang' => $barang,
+                'barang_masuk' => $barangMasuk,
+                'proses' => 'delete',
+                'stok_sebelum' => $stokSebelum,
+                'harga_sebelum' => $hargaSebelum,
+                'qty_lama' => $qtyLama,
+                'harga_lama' => $hargaLama,
+                'qty_baru' => 0,
+                'harga_baru_input' => null,
+                'stok_sesudah' => $stokSesudah,
+                'harga_sesudah' => $hargaSesudah,
+                'keterangan' => $keterangan,
+            ]);
+        }
     }
 
     private function recalculateFromAnchorOrFallback(

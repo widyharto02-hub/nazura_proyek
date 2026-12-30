@@ -8,6 +8,7 @@ use App\Models\Barang;
 use App\Models\BarangMasuk;
 use App\Models\BarangMasukDetail;
 use App\Models\BarangMasukPembayaran;
+use App\Models\Hutang;
 use App\Models\PengajuanBarang;
 use App\Models\Supplier;
 use App\Services\HargaBarangService;
@@ -286,6 +287,7 @@ class BarangMasukController extends Controller
             app(StockService::class)->addBarangMasuk($data);
             app(HargaBarangService::class)->handleCreate($data);
             $storedFiles = $this->storeLampiran($data, $request);
+            $this->syncHutangSupplier($data->fresh(['supplier', 'pengajuan', 'lampiran']));
 
             DB::commit();
 
@@ -350,6 +352,7 @@ class BarangMasukController extends Controller
             app(StockService::class)->updateBarangMasuk($data);
             app(HargaBarangService::class)->handleUpdate($data->fresh('detail'), $oldDetails);
             $storedFiles = $this->storeLampiran($data, $request);
+            $this->syncHutangSupplier($data->fresh(['supplier', 'pengajuan', 'lampiran']));
 
             DB::commit();
             $this->purgeLampiranFiles($deletedFiles);
@@ -393,6 +396,7 @@ class BarangMasukController extends Controller
 
             $data->lampiran()->delete();
             $data->pembayaran()->delete();
+            Hutang::where('id_barang_masuk', $data->id)->delete();
             BarangMasukDetail::where('id_masuk', $data->id)->delete();
             $data->delete();
             app(HargaBarangService::class)->handleDelete($data, $deletedDetails);
@@ -513,6 +517,7 @@ class BarangMasukController extends Controller
             );
 
             $this->refreshPaymentStatus($data->fresh());
+            $this->syncHutangSupplier($data->fresh(['supplier', 'pengajuan', 'lampiran']));
 
             DB::commit();
 
@@ -731,6 +736,37 @@ class BarangMasukController extends Controller
             'terbayar' => $terbayar,
             'status' => $totalHarga > 0 && $terbayar >= $totalHarga ? 1 : 0,
         ]);
+    }
+
+    private function syncHutangSupplier(BarangMasuk $data): void
+    {
+        $nominal = (int) $data->total_harga;
+        $terbayar = (int) $data->terbayar;
+        $sisaBayar = max(0, $nominal - $terbayar);
+        $status = $nominal > 0 && $sisaBayar === 0 ? 2 : 1;
+
+        $hutang = Hutang::where('id_barang_masuk', $data->id)->first();
+        $supplierNama = $data->supplier?->nama ?? 'Supplier Tidak Diketahui';
+        $lampiranPertama = $data->lampiran->first()?->file_name;
+
+        $payload = [
+            'tanggal_hutang' => $data->tanggal,
+            'id_lokasi' => $data->pengajuan?->id_lokasi,
+            'id_barang_masuk' => $data->id,
+            'deskripsi' => $hutang?->deskripsi ?: ('Hutang Supplier: ' . $supplierNama . ' (Penerima: ' . $data->nama_penerima . ')'),
+            'nominal' => $nominal,
+            'lampiran' => $lampiranPertama ?: ($hutang?->lampiran ?? ''),
+            'status' => $status,
+            'terbayar' => $terbayar,
+            'sisa_bayar' => $sisaBayar,
+            'tgl_pelunasan' => $status === 2 ? ($hutang?->tgl_pelunasan ?? Carbon::now()->format('Y-m-d')) : null,
+        ];
+
+        if ($hutang) {
+            $hutang->update($payload);
+        } else {
+            Hutang::create($payload);
+        }
     }
 
     private function getPaymentStatusLabel(BarangMasuk $data): string

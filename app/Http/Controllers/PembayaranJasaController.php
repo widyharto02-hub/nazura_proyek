@@ -6,6 +6,7 @@ use App\Http\Controllers\Pengaturan\HakAksesController;
 use App\Models\JasaCustom;
 use App\Models\MasterProjectDetail;
 use App\Models\PembayaranJasa;
+use App\Models\Satuan;
 use App\Models\SettingProyek;
 use App\Models\Tukang;
 use App\Services\KeuanganProyekService;
@@ -29,6 +30,7 @@ class PembayaranJasaController extends Controller
         if ($request->ajax()) {
             $data = SettingProyek::with(['lokasi', 'kavling', 'masterProject'])->orderBy('id', 'desc')->get();
             $rabJasaTotals = $this->getRabJasaTotals();
+            $customRabJasaTotals = $this->getCustomRabJasaTotals();
             $paidTotals = $this->getPaidTotals();
 
             return DataTables::of($data)
@@ -42,21 +44,23 @@ class PembayaranJasaController extends Controller
                 ->addColumn('type_rumah', function ($row) {
                     return $row->masterProject?->jenis_proyek ?? '-';
                 })
-                ->addColumn('rab_jasa', function ($row) use ($rabJasaTotals) {
-                    return $this->formatRupiah((int) ($rabJasaTotals[$row->id_master_project] ?? 0));
+                ->addColumn('rab_jasa', function ($row) use ($rabJasaTotals, $customRabJasaTotals) {
+                    $rab = (int) ($rabJasaTotals[$row->id_master_project] ?? 0) + (int) ($customRabJasaTotals[$row->id] ?? 0);
+                    return $this->formatRupiah($rab);
                 })
                 ->addColumn('total_bayar', function ($row) use ($paidTotals) {
                     return $this->formatRupiah((int) ($paidTotals[$row->id] ?? 0));
                 })
-                ->addColumn('sisa_bayar', function ($row) use ($rabJasaTotals, $paidTotals) {
-                    $rab = (int) ($rabJasaTotals[$row->id_master_project] ?? 0);
+                ->addColumn('sisa_bayar', function ($row) use ($rabJasaTotals, $customRabJasaTotals, $paidTotals) {
+                    $rab = (int) ($rabJasaTotals[$row->id_master_project] ?? 0) + (int) ($customRabJasaTotals[$row->id] ?? 0);
                     $paid = (int) ($paidTotals[$row->id] ?? 0);
 
                     return $this->formatRupiah(max($rab - $paid, 0));
                 })
-                ->addColumn('status_pembayaran', function ($row) use ($rabJasaTotals, $paidTotals) {
+                ->addColumn('status_pembayaran', function ($row) use ($rabJasaTotals, $customRabJasaTotals, $paidTotals) {
+                    $rab = (int) ($rabJasaTotals[$row->id_master_project] ?? 0) + (int) ($customRabJasaTotals[$row->id] ?? 0);
                     $summary = $this->buildStatusSummary(
-                        (int) ($rabJasaTotals[$row->id_master_project] ?? 0),
+                        $rab,
                         (int) ($paidTotals[$row->id] ?? 0)
                     );
 
@@ -98,8 +102,9 @@ class PembayaranJasaController extends Controller
         $summary = $this->buildSettingSummary($setting);
         $services = $this->buildServiceRows($setting);
         $tukangList = Tukang::orderBy('nama')->get();
+        $satuans = Satuan::orderBy('nama_satuan')->get();
 
-        return view('admin.pembayaran_jasa.show', compact('permissions', 'setting', 'summary', 'services', 'tukangList'));
+        return view('admin.pembayaran_jasa.show', compact('permissions', 'setting', 'summary', 'services', 'tukangList', 'satuans'));
     }
 
     public function services(string $id)
@@ -393,6 +398,12 @@ class PembayaranJasaController extends Controller
 
     public function storeCustomService(Request $request)
     {
+        if ($request->filled('harga_satuan')) {
+            $request->merge([
+                'harga_satuan' => $this->parseCurrency($request->input('harga_satuan')),
+            ]);
+        }
+
         $request->validate([
             'id_setting_proyek' => 'required|exists:setting_proyek,id',
             'nama_jasa' => 'required|string|max:255',
@@ -466,6 +477,12 @@ class PembayaranJasaController extends Controller
     public function updateCustomService(Request $request, string $id)
     {
         $custom = JasaCustom::findOrFail($id);
+
+        if ($request->filled('harga_satuan')) {
+            $request->merge([
+                'harga_satuan' => $this->parseCurrency($request->input('harga_satuan')),
+            ]);
+        }
 
         $request->validate([
             'nama_jasa' => 'required|string|max:255',
@@ -701,6 +718,14 @@ class PembayaranJasaController extends Controller
             ->where('tipe', 'jasa')
             ->groupBy('id_master_project')
             ->pluck('total', 'id_master_project');
+    }
+
+    private function getCustomRabJasaTotals()
+    {
+        return JasaCustom::query()
+            ->selectRaw('id_setting_proyek, SUM(harga_satuan) as total')
+            ->groupBy('id_setting_proyek')
+            ->pluck('total', 'id_setting_proyek');
     }
 
     private function getPaidTotals()

@@ -428,7 +428,12 @@
                             <div class="col-md-6">
                                 <div class="form-group">
                                     <label for="satuan">Satuan</label>
-                                    <input type="text" name="satuan" id="satuan" class="form-control" placeholder="Contoh: m², pcs, unit">
+                                    <select name="satuan" id="satuan" class="form-control select2" style="width: 100%;">
+                                        <option value="">-- Pilih Satuan --</option>
+                                        @foreach ($satuans as $satuan)
+                                            <option value="{{ $satuan->nama_satuan }}">{{ $satuan->nama_satuan }}</option>
+                                        @endforeach
+                                    </select>
                                 </div>
                             </div>
                             <div class="col-md-6">
@@ -854,9 +859,17 @@
             });
         });
 
+        $('#satuan').select2({
+            theme: 'bootstrap4',
+            dropdownParent: $('#customServiceModal'),
+            placeholder: '-- Pilih Satuan --',
+            allowClear: true
+        });
+
         $('#btnAddCustomService').on('click', function() {
             $('#customServiceModalLabel').text('Tambah Jasa Custom');
             $('#formCustomService')[0].reset();
+            $('#satuan').val('').trigger('change');
             $('#primary_id').val('');
             $('.is-invalid').removeClass('is-invalid');
             $('.invalid-feedback').remove();
@@ -876,7 +889,7 @@
             $('#customServiceModalLabel').text('Edit Jasa Custom');
             $('#primary_id').val(id);
             $('#nama_jasa').val(name);
-            $('#satuan').val(satuan);
+            $('#satuan').val(satuan ? satuan.toLowerCase() : '').trigger('change');
             $('#harga_satuan').val(new Intl.NumberFormat('id-ID').format(harga));
             $('#keterangan_custom').val(keterangan === '-' ? '' : keterangan);
             $('.is-invalid').removeClass('is-invalid');
