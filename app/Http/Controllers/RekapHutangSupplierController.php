@@ -22,8 +22,8 @@ class RekapHutangSupplierController extends Controller
         $permissions = HakAksesController::getUserPermissions();
 
         if ($request->ajax()) {
-            $data = Hutang::with(['lokasi', 'barangMasuk.supplier'])
-                ->whereNotNull('id_barang_masuk')
+            $data = Hutang::with(['lokasi', 'supplier'])
+                ->whereNotNull('id_supplier')
                 ->orderByDesc('tanggal_hutang')
                 ->orderByDesc('id');
 
@@ -97,7 +97,7 @@ class RekapHutangSupplierController extends Controller
 
     public function edit(string $id)
     {
-        $data = Hutang::whereNotNull('id_barang_masuk')->findOrFail($id);
+        $data = Hutang::whereNotNull('id_supplier')->findOrFail($id);
 
         return response()->json([
             'status' => 'success',
@@ -107,7 +107,7 @@ class RekapHutangSupplierController extends Controller
 
     public function update(Request $request, string $id)
     {
-        $data = Hutang::whereNotNull('id_barang_masuk')->findOrFail($id);
+        $data = Hutang::whereNotNull('id_supplier')->findOrFail($id);
 
         $request->validate([
             'tanggal_hutang' => 'required|date',
@@ -154,7 +154,7 @@ class RekapHutangSupplierController extends Controller
 
     public function riwayat(string $id)
     {
-        $hutang = Hutang::whereNotNull('id_barang_masuk')->find($id);
+        $hutang = Hutang::whereNotNull('id_supplier')->find($id);
 
         if (! $hutang) {
             return response()->json([
@@ -163,7 +163,9 @@ class RekapHutangSupplierController extends Controller
             ], 404);
         }
 
-        $pembayaranBarangMasuk = BarangMasukPembayaran::where('id_barang_masuk', $hutang->id_barang_masuk)
+        $pembayaranBarangMasuk = BarangMasukPembayaran::whereHas('barangMasuk', function ($query) use ($hutang) {
+            $query->where('id_supplier', $hutang->id_supplier);
+        })
             ->orderBy('tanggal_pembayaran')
             ->orderBy('id')
             ->get()

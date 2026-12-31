@@ -16,7 +16,7 @@ class Hutang extends Model
         'tanggal_hutang',
         'id_bank',
         'id_lokasi',
-        'id_barang_masuk',
+        'id_supplier',
         'deskripsi',
         'nominal',
         'lampiran',
@@ -31,8 +31,8 @@ class Hutang extends Model
         return $this->belongsTo(LokasiKavling::class, 'id_lokasi', 'id_lokasi');
     }
 
-    public function barangMasuk()
+    public function supplier()
     {
-        return $this->belongsTo(BarangMasuk::class, 'id_barang_masuk');
+        return $this->belongsTo(Supplier::class, 'id_supplier');
     }
 }

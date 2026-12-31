@@ -10,6 +10,7 @@ use App\Models\BarangMasukDetail;
 use App\Models\BarangMasukPembayaran;
 use App\Models\Hutang;
 use App\Models\PengajuanBarang;
+use App\Models\Pengeluaran;
 use App\Models\Supplier;
 use App\Services\HargaBarangService;
 use App\Services\KeuanganProyekService;
@@ -287,7 +288,7 @@ class BarangMasukController extends Controller
             app(StockService::class)->addBarangMasuk($data);
             app(HargaBarangService::class)->handleCreate($data);
             $storedFiles = $this->storeLampiran($data, $request);
-            $this->syncHutangSupplier($data->fresh(['supplier', 'pengajuan', 'lampiran']));
+            $this->syncHutangSupplier((int) $data->id_supplier);
 
             DB::commit();
 
@@ -313,6 +314,7 @@ class BarangMasukController extends Controller
     public function update(Request $request, $id)
     {
         $data = BarangMasuk::with(['lampiran', 'detail'])->findOrFail($id);
+        $oldSupplierId = (int) $data->id_supplier;
         $oldDetails = $data->detail->map(fn ($detail) => clone $detail);
 
         if ((int) $data->terbayar >= (int) $data->total_harga && (int) $data->total_harga > 0) {
@@ -352,7 +354,10 @@ class BarangMasukController extends Controller
             app(StockService::class)->updateBarangMasuk($data);
             app(HargaBarangService::class)->handleUpdate($data->fresh('detail'), $oldDetails);
             $storedFiles = $this->storeLampiran($data, $request);
-            $this->syncHutangSupplier($data->fresh(['supplier', 'pengajuan', 'lampiran']));
+            $this->syncHutangSupplier((int) $oldSupplierId);
+            if ((int) $oldSupplierId !== (int) $data->id_supplier) {
+                $this->syncHutangSupplier((int) $data->id_supplier);
+            }
 
             DB::commit();
             $this->purgeLampiranFiles($deletedFiles);
@@ -379,6 +384,7 @@ class BarangMasukController extends Controller
     public function destroy(string $id)
     {
         $data = BarangMasuk::with(['lampiran', 'pembayaran', 'detail'])->findOrFail($id);
+        $supplierId = (int) $data->id_supplier;
         $deletedDetails = $data->detail->map(fn ($detail) => clone $detail);
 
         DB::beginTransaction();
@@ -396,9 +402,9 @@ class BarangMasukController extends Controller
 
             $data->lampiran()->delete();
             $data->pembayaran()->delete();
-            Hutang::where('id_barang_masuk', $data->id)->delete();
             BarangMasukDetail::where('id_masuk', $data->id)->delete();
             $data->delete();
+            $this->syncHutangSupplier($supplierId);
             app(HargaBarangService::class)->handleDelete($data, $deletedDetails);
 
             DB::commit();
@@ -517,7 +523,7 @@ class BarangMasukController extends Controller
             );
 
             $this->refreshPaymentStatus($data->fresh());
-            $this->syncHutangSupplier($data->fresh(['supplier', 'pengajuan', 'lampiran']));
+            $this->syncHutangSupplier((int) $data->id_supplier);
 
             DB::commit();
 
@@ -738,24 +744,45 @@ class BarangMasukController extends Controller
         ]);
     }
 
-    private function syncHutangSupplier(BarangMasuk $data): void
+    private function syncHutangSupplier(?int $supplierId): void
     {
-        $nominal = (int) $data->total_harga;
-        $terbayar = (int) $data->terbayar;
+        if (! $supplierId) {
+            return;
+        }
+
+        $summary = BarangMasuk::where('id_supplier', $supplierId)
+            ->selectRaw('COUNT(*) as jumlah, MIN(tanggal) as tanggal_awal, MAX(tanggal) as tanggal_akhir, COALESCE(SUM(total_harga), 0) as total_harga, COALESCE(SUM(terbayar), 0) as total_terbayar')
+            ->first();
+
+        $hutang = Hutang::where('id_supplier', $supplierId)->first();
+
+        if (! $summary || (int) $summary->jumlah === 0) {
+            if ($hutang) {
+                $hutang->delete();
+            }
+
+            return;
+        }
+
+        $nominal = (int) $summary->total_harga;
+        $terbayarBarangMasuk = (int) $summary->total_terbayar;
+        $terbayarPengeluaran = $hutang
+            ? (int) Pengeluaran::where('id_hutang', $hutang->id)
+                ->where('id_kategori_transaksi', 10)
+                ->sum('nominal')
+            : 0;
+        $terbayar = $terbayarBarangMasuk + $terbayarPengeluaran;
         $sisaBayar = max(0, $nominal - $terbayar);
         $status = $nominal > 0 && $sisaBayar === 0 ? 2 : 1;
-
-        $hutang = Hutang::where('id_barang_masuk', $data->id)->first();
-        $supplierNama = $data->supplier?->nama ?? 'Supplier Tidak Diketahui';
-        $lampiranPertama = $data->lampiran->first()?->file_name;
+        $supplierNama = Supplier::find($supplierId)?->nama ?? 'Supplier Tidak Diketahui';
 
         $payload = [
-            'tanggal_hutang' => $data->tanggal,
-            'id_lokasi' => $data->pengajuan?->id_lokasi,
-            'id_barang_masuk' => $data->id,
-            'deskripsi' => $hutang?->deskripsi ?: ('Hutang Supplier: ' . $supplierNama . ' (Penerima: ' . $data->nama_penerima . ')'),
+            'tanggal_hutang' => $hutang?->tanggal_hutang ?? $summary->tanggal_awal,
+            'id_lokasi' => $hutang?->id_lokasi,
+            'id_supplier' => $supplierId,
+            'deskripsi' => $hutang?->deskripsi ?: ('Hutang Supplier: ' . $supplierNama),
             'nominal' => $nominal,
-            'lampiran' => $lampiranPertama ?: ($hutang?->lampiran ?? ''),
+            'lampiran' => $hutang?->lampiran ?? '',
             'status' => $status,
             'terbayar' => $terbayar,
             'sisa_bayar' => $sisaBayar,
