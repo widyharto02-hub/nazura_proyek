@@ -227,7 +227,7 @@ class PengajuanBarangController extends Controller
     private function syncDetail(PengajuanBarang $data, Request $request): void
     {
         foreach ($request->id_barang as $index => $idBarang) {
-            $jumlah = (int) str_replace('.', '', $request->jumlah[$index]);
+            $jumlah = $this->parseDecimal($request->jumlah[$index]);
             $hargaBeli = (int) str_replace('.', '', $request->harga_beli[$index]);
 
             PengajuanBarangDetail::create([
@@ -235,7 +235,7 @@ class PengajuanBarangController extends Controller
                 'id_barang' => $idBarang,
                 'jumlah' => $jumlah,
                 'harga_beli' => $hargaBeli,
-                'sub_total' => $jumlah * $hargaBeli,
+                'sub_total' => (int) round($jumlah * $hargaBeli),
                 'keterangan' => $request->keterangan_detail[$index] ?? '',
             ]);
         }
@@ -246,14 +246,25 @@ class PengajuanBarangController extends Controller
         $totalHarga = 0;
 
         foreach ($request->id_barang as $index => $idBarang) {
-            $jumlah = (int) str_replace('.', '', $request->jumlah[$index]);
+            $jumlah = $this->parseDecimal($request->jumlah[$index]);
             $hargaBeli = (int) str_replace('.', '', $request->harga_beli[$index]);
-            $totalHarga += ($jumlah * $hargaBeli);
+            $totalHarga += (int) round($jumlah * $hargaBeli);
         }
 
         return [
             'total_harga' => $totalHarga,
             'jum_item' => count($request->id_barang),
         ];
+    }
+
+    private function parseDecimal($value): float
+    {
+        $normalized = trim((string) $value);
+        if (str_contains($normalized, ',')) {
+            $normalized = str_replace('.', '', $normalized);
+            $normalized = str_replace(',', '.', $normalized);
+        }
+
+        return round((float) $normalized, 2);
     }
 }

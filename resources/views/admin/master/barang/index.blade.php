@@ -118,7 +118,7 @@
                                 </div>
                                 <label for="stok" class="col-sm-2 col-form-label">Stok</label>
                                 <div class="col-sm-4">
-                                    <input type="text" name="stok" id="stok" class="form-control format-number">
+                                    <input type="text" name="stok" id="stok" class="form-control format-decimal">
                                 </div>
                             </div>
 
@@ -126,7 +126,7 @@
                                 <label for="stok_minimal" class="col-sm-2 col-form-label">Stok Minimal</label>
                                 <div class="col-sm-4">
                                     <input type="text" name="stok_minimal" id="stok_minimal"
-                                        class="form-control format-number">
+                                        class="form-control format-decimal">
                                 </div>
                             </div>
 
@@ -273,8 +273,8 @@
                     $('#primary_id').val(response.data.id);
                     $('#nama').val(response.data.nama);
                     $('#id_satuan').val(response.data.id_satuan);
-                    $('#stok').val(numberFormat(response.data.stok));
-                    $('#stok_minimal').val(numberFormat(response.data.stok_minimal));
+                    $('#stok').val(formatDecimal(response.data.stok));
+                    $('#stok_minimal').val(formatDecimal(response.data.stok_minimal));
                     $('#harga_beli').val(numberFormat(response.data.harga_beli));
 
                     $('#id_satuan').trigger('change');

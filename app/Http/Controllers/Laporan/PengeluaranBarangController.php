@@ -77,7 +77,7 @@ class PengeluaranBarangController extends BaseLaporanController
 
             foreach ($bk->detail as $det) {
                 $harga = (int) ($det->barang?->harga_beli ?? 0);
-                $subTotal = (int) $det->jumlah * $harga;
+                $subTotal = (int) round((float) $det->jumlah * $harga);
                 $this->grandTotal += $subTotal;
 
                 $rows[] = [

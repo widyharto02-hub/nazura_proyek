@@ -128,8 +128,8 @@
                                             <td>{{ $index + 1 }}</td>
                                             <td>{{ $barang->nama }}</td>
                                             <td>{{ $barang->satuan?->nama_satuan ?? '-' }}</td>
-                                            <td>{{ number_format((int) $barang->stok, 0, ',', '.') }}</td>
-                                            <td>{{ number_format((int) $barang->stok_minimal, 0, ',', '.') }}</td>
+                                            <td>{{ rtrim(rtrim(number_format((float) $barang->stok, 2, ',', '.'), '0'), ',') }}</td>
+                                            <td>{{ rtrim(rtrim(number_format((float) $barang->stok_minimal, 2, ',', '.'), '0'), ',') }}</td>
                                             <td>Rp {{ number_format((int) $barang->harga_beli, 0, ',', '.') }}</td>
                                         </tr>
                                     @empty

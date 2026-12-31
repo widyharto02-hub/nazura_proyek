@@ -378,10 +378,39 @@
             return value ? parseInt(value.replace(/\./g, '')) : 0;
         }
 
+        function formatDecimal(value) {
+            if (value === null || value === undefined || value === '') return '';
+            let num = parseFloat(value);
+            if (isNaN(num)) return '';
+            return num.toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+        }
+
+        function unformatDecimal(value) {
+            if (value === null || value === undefined || value === '') return 0;
+            let str = value.toString().trim();
+            if (str.includes(',')) {
+                str = str.replace(/\./g, '').replace(',', '.');
+            }
+            let num = parseFloat(str);
+            return isNaN(num) ? 0 : Math.round(num * 100) / 100;
+        }
+
         $(document).on('input', '.format-number', function() {
             let input = $(this).val().replace(/[^\d]/g, '');
             let formatted = input.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
             $(this).val(formatted);
+        });
+
+        $(document).on('input', '.format-decimal', function() {
+            let value = $(this).val().replace(/[^0-9,]/g, '');
+            const parts = value.split(',');
+            if (parts.length > 2) {
+                value = parts[0] + ',' + parts[1];
+            }
+            if (parts[1] !== undefined && parts[1].length > 2) {
+                value = parts[0] + ',' + parts[1].slice(0, 2);
+            }
+            $(this).val(value);
         });
 
         function previewFile(inputId, previewId) {

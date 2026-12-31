@@ -49,7 +49,7 @@ class StokBarangController extends BaseLaporanController
         $list = Barang::with('satuan')->orderBy('nama')->get();
 
         foreach ($list as $barang) {
-            $nilai = (int) $barang->stok * (int) $barang->harga_beli;
+            $nilai = (int) round((float) $barang->stok * (int) $barang->harga_beli);
             $this->grandTotal += $nilai;
 
             $rows[] = [

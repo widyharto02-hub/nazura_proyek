@@ -141,7 +141,7 @@
                         </select>
                     </td>
                     <td>
-                        <input type="text" name="jumlah[]" class="form-control format-number" value="${item.jumlah ?? ''}">
+                        <input type="text" name="jumlah[]" class="form-control format-decimal" value="${formatDecimal(item.jumlah)}">
                     </td>
                     <td>
                         <input type="text" class="form-control satuan-field" value="${item.satuan ?? ''}" readonly>
@@ -191,9 +191,9 @@
             let totalHarga = 0;
 
             $('#barangTable tbody tr').each(function() {
-                const jumlah = Number(String($(this).find('input[name="jumlah[]"]').val() || '').replace(/[^\d]/g, '')) || 0;
+                const jumlah = unformatDecimal($(this).find('input[name="jumlah[]"]').val());
                 const harga = Number(String($(this).find('input[name="harga_beli[]"]').val() || '').replace(/[^\d]/g, '')) || 0;
-                totalHarga += (jumlah * harga);
+                totalHarga += Math.round(jumlah * harga);
             });
 
             $('#total_harga_display').val('Rp ' + new Intl.NumberFormat('id-ID').format(totalHarga));
@@ -245,6 +245,10 @@
 
             $(this).closest('tr').remove();
             refreshRowNumbers();
+            refreshSummary();
+        });
+
+        $(document).on('input', '.format-decimal', function() {
             refreshSummary();
         });
 

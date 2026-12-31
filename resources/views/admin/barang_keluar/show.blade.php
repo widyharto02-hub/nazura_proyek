@@ -148,23 +148,20 @@
                 return [
                     'id' => $barang->id,
                     'text' => $barang->nama,
-                    'stok' => (int) $barang->stok,
+                    'stok' => (float) $barang->stok,
                 ];
             })
             ->values();
 
         $existingDetails = $detailList
             ->map(function ($detail) use ($barangList) {
+                $stokVal = optional($barangList->firstWhere('id', $detail->id_barang))->stok ?? 0;
+
                 return [
                     'id_barang' => $detail->id_barang,
                     'id_master_project_pekerjaan' => $detail->id_master_project_pekerjaan,
-                    'jumlah' => number_format((int) $detail->jumlah, 0, ',', '.'),
-                    'stok' => number_format(
-                        (int) (optional($barangList->firstWhere('id', $detail->id_barang))->stok ?? 0),
-                        0,
-                        ',',
-                        '.'
-                    ),
+                    'jumlah' => (float) $detail->jumlah,
+                    'stok' => rtrim(rtrim(number_format((float) $stokVal, 2, ',', '.'), '0'), ','),
                     'keterangan_detail' => $detail->keterangan,
                 ];
             })
@@ -222,7 +219,7 @@
                     </td>
                     <td class="text-center align-middle stok-cell">${item.stok ?? '-'}</td>
                     <td>
-                        <input type="text" name="jumlah[]" class="form-control format-number" value="${item.jumlah ?? ''}">
+                        <input type="text" name="jumlah[]" class="form-control format-decimal" value="${formatDecimal(item.jumlah)}">
                     </td>
                     <td>
                         <input type="text" name="keterangan_detail[]" class="form-control" value="${item.keterangan_detail ?? ''}">

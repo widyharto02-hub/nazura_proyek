@@ -365,7 +365,7 @@ class BarangKeluarController extends Controller
         $payload = $this->resolveProjectPayload($request);
 
         foreach ($request->id_barang as $index => $idBarang) {
-            $jumlah = (int) str_replace('.', '', $request->jumlah[$index]);
+            $jumlah = $this->parseDecimal($request->jumlah[$index]);
             $idPekerjaan = $request->id_master_project_pekerjaan[$index] ?? null;
 
             $this->validatePekerjaanBelongsToProject($payload['project_source_id'], $idPekerjaan);
@@ -388,19 +388,30 @@ class BarangKeluarController extends Controller
             $oldQtyByBarang = BarangKeluarDetail::where('id_barang_keluar', $existing->id)
                 ->get()
                 ->groupBy('id_barang')
-                ->map(fn ($items) => (int) $items->sum('jumlah'))
+                ->map(fn ($items) => round((float) $items->sum('jumlah'), 2))
                 ->toArray();
         }
 
         foreach ($request->id_barang as $index => $idBarang) {
-            $jumlah = (int) str_replace('.', '', $request->jumlah[$index]);
+            $jumlah = $this->parseDecimal($request->jumlah[$index]);
             $barang = Barang::findOrFail($idBarang);
-            $available = (int) $barang->stok + (int) ($oldQtyByBarang[$idBarang] ?? 0);
+            $available = round((float) $barang->stok + (float) ($oldQtyByBarang[$idBarang] ?? 0), 2);
 
             if ($jumlah > $available) {
-                throw new \RuntimeException('Stok barang "' . $barang->nama . '" tidak mencukupi. Tersedia: ' . number_format($available, 0, ',', '.'));
+                throw new \RuntimeException('Stok barang "' . $barang->nama . '" tidak mencukupi. Tersedia: ' . rtrim(rtrim(number_format($available, 2, ',', '.'), '0'), ','));
             }
         }
+    }
+
+    private function parseDecimal($value): float
+    {
+        $normalized = trim((string) $value);
+        if (str_contains($normalized, ',')) {
+            $normalized = str_replace('.', '', $normalized);
+            $normalized = str_replace(',', '.', $normalized);
+        }
+
+        return round((float) $normalized, 2);
     }
 
     private function resolveProjectPayload(Request $request): array

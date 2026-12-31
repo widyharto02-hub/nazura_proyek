@@ -181,7 +181,7 @@
                         </select>
                     </td>
                     <td>
-                        <input type="text" name="jumlah[]" class="form-control format-number" value="${item.jumlah ?? ''}">
+                        <input type="text" name="jumlah[]" class="form-control format-decimal" value="${formatDecimal(item.jumlah)}">
                     </td>
                     <td>
                         <input type="text" class="form-control satuan-field" value="${item.satuan ?? ''}" readonly>
@@ -274,9 +274,9 @@
             let jumlahItem = $('#barangTable tbody tr').length;
 
             $('#barangTable tbody tr').each(function() {
-                const jumlah = parseFormattedNumber($(this).find('input[name="jumlah[]"]').val());
+                const jumlah = unformatDecimal($(this).find('input[name="jumlah[]"]').val());
                 const harga = parseFormattedNumber($(this).find('input[name="harga_beli[]"]').val());
-                totalHarga += (jumlah * harga);
+                totalHarga += Math.round(jumlah * harga);
             });
 
             $('#jumlah_item_display').val(new Intl.NumberFormat('id-ID').format(jumlahItem));
@@ -438,12 +438,15 @@
             renderLampiranPreview();
         });
 
-        $(document).on('input', '.format-number', function() {
-            let value = $(this).val().replace(/[^\d]/g, '');
-            $(this).val(value ? new Intl.NumberFormat('id-ID').format(value) : '');
+        $(document).on('input', '.format-decimal', function() {
             if ($(this).attr('name') === 'jumlah[]') {
                 refreshSummary();
             }
+        });
+
+        $(document).on('input', '.format-number', function() {
+            let value = $(this).val().replace(/[^\d]/g, '');
+            $(this).val(value ? new Intl.NumberFormat('id-ID').format(value) : '');
 
             if ($(this).attr('name') === 'harga_beli[]') {
                 refreshSummary();

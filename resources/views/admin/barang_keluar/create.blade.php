@@ -129,7 +129,7 @@
                 return [
                     'id' => $barang->id,
                     'text' => $barang->nama,
-                    'stok' => (int) $barang->stok,
+                    'stok' => (float) $barang->stok,
                 ];
             })
             ->values();
@@ -176,7 +176,7 @@
                     </td>
                     <td class="text-center align-middle stok-cell">${item.stok ?? '-'}</td>
                     <td>
-                        <input type="text" name="jumlah[]" class="form-control format-number" value="${item.jumlah ?? ''}">
+                        <input type="text" name="jumlah[]" class="form-control format-decimal" value="${formatDecimal(item.jumlah)}">
                     </td>
                     <td>
                         <input type="text" name="keterangan_detail[]" class="form-control" value="${item.keterangan_detail ?? ''}">
@@ -211,7 +211,7 @@
         function updateStockLabel(selectEl) {
             const option = selectEl.find('option:selected');
             const stok = option.data('stok');
-            selectEl.closest('tr').find('.stok-cell').text(stok !== undefined && stok !== '' ? new Intl.NumberFormat('id-ID').format(stok) : '-');
+            selectEl.closest('tr').find('.stok-cell').text(stok !== undefined && stok !== '' ? formatDecimal(stok) : '-');
         }
 
         function addRow(item = {}) {

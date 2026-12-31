@@ -24,15 +24,15 @@ class BarangController extends Controller
 
             return DataTables::of($data)
                 ->addIndexColumn()
-                ->editColumn('stok', fn($row) => number_format((int) $row->stok, 0, ',', '.'))
-                ->editColumn('stok_minimal', fn($row) => number_format((int) $row->stok_minimal, 0, ',', '.'))
+                ->editColumn('stok', fn($row) => rtrim(rtrim(number_format((float) $row->stok, 2, ',', '.'), '0'), ','))
+                ->editColumn('stok_minimal', fn($row) => rtrim(rtrim(number_format((float) $row->stok_minimal, 2, ',', '.'), '0'), ','))
                 ->editColumn('harga_beli', fn($row) => 'Rp. ' . number_format((int) $row->harga_beli, 0, ',', '.'))
                 ->addColumn('satuan', function ($row) {
                     $satuan = Satuan::find($row->id_satuan);
                     return $satuan ? $satuan->nama_satuan : '';
                 })
                 ->setRowClass(function ($row) {
-                    return (int) $row->stok <= (int) $row->stok_minimal ? 'table-danger stok-minimal-row' : '';
+                    return (float) $row->stok <= (float) $row->stok_minimal ? 'table-danger stok-minimal-row' : '';
                 })
                 ->addColumn('action', function ($row) use ($permissions) {
                     $editUrl = route('barang.edit', $row->id);
@@ -73,17 +73,17 @@ class BarangController extends Controller
             ->map(function ($item) {
                 return [
                     'tanggal' => $item->tanggal ? Carbon::parse($item->tanggal)->translatedFormat('d F Y') : '-',
-                    'masuk' => number_format((int) $item->masuk, 0, ',', '.'),
-                    'keluar' => number_format((int) $item->keluar, 0, ',', '.'),
-                    'stok' => number_format((int) $item->stok, 0, ',', '.'),
+                    'masuk' => rtrim(rtrim(number_format((float) $item->masuk, 2, ',', '.'), '0'), ','),
+                    'keluar' => rtrim(rtrim(number_format((float) $item->keluar, 2, ',', '.'), '0'), ','),
+                    'stok' => rtrim(rtrim(number_format((float) $item->stok, 2, ',', '.'), '0'), ','),
                 ];
             })
             ->values()
             ->prepend([
                 'tanggal' => 'Stok Awal',
-                'masuk' => number_format((int) $barang->stok_awal, 0, ',', '.'),
-                'keluar' => number_format(0, 0, ',', '.'),
-                'stok' => number_format((int) $barang->stok_awal, 0, ',', '.'),
+                'masuk' => rtrim(rtrim(number_format((float) $barang->stok_awal, 2, ',', '.'), '0'), ','),
+                'keluar' => '0',
+                'stok' => rtrim(rtrim(number_format((float) $barang->stok_awal, 2, ',', '.'), '0'), ','),
             ])
             ->values()
             ->map(function ($item, $index) {
@@ -137,9 +137,9 @@ class BarangController extends Controller
                 'nama' => $request->nama,
                 'id_satuan' => $request->id_satuan,
                 'sku' => null,
-                'stok_awal' => str_replace('.', '', $request->stok),
-                'stok_minimal' => str_replace('.', '', $request->stok_minimal),
-                'stok' => str_replace('.', '', $request->stok),
+                'stok_awal' => $this->parseDecimal($request->stok),
+                'stok_minimal' => $this->parseDecimal($request->stok_minimal),
+                'stok' => $this->parseDecimal($request->stok),
                 'harga_beli' => str_replace('.', '', $request->harga_beli),
                 'deskripsi' => null,
             ];
@@ -187,9 +187,9 @@ class BarangController extends Controller
                 'nama' => $request->nama,
                 'id_satuan' => $request->id_satuan,
                 'sku' => $data->sku,
-                'stok_awal' => str_replace('.', '', $request->stok),
-                'stok_minimal' => str_replace('.', '', $request->stok_minimal),
-                'stok' => str_replace('.', '', $request->stok),
+                'stok_awal' => $this->parseDecimal($request->stok),
+                'stok_minimal' => $this->parseDecimal($request->stok_minimal),
+                'stok' => $this->parseDecimal($request->stok),
                 'harga_beli' => str_replace('.', '', $request->harga_beli),
                 'deskripsi' => $data->deskripsi,
             ];
@@ -228,5 +228,16 @@ class BarangController extends Controller
             ]);
             return response()->json(['status' => 'error', 'message' => 'Terjadi kesalahan saat menghapus data.'], 500);
         }
+    }
+
+    private function parseDecimal($value): float
+    {
+        $normalized = trim((string) $value);
+        if (str_contains($normalized, ',')) {
+            $normalized = str_replace('.', '', $normalized);
+            $normalized = str_replace(',', '.', $normalized);
+        }
+
+        return round((float) $normalized, 2);
     }
 }

@@ -66,6 +66,9 @@ class RiwayatMutasiController extends Controller
 
             return DataTables::of($data)
                 ->addIndexColumn()
+                ->editColumn('qty', function ($row) {
+                    return rtrim(rtrim(number_format((float) $row->qty, 2, ',', '.'), '0'), ',');
+                })
                 ->addColumn('jenis', function ($row) {
                     $badge = $row->jenis === 'MASUK' ? 'success' : 'danger';
                     return '<span class="badge badge-' . $badge . '">' . $row->jenis . '</span>';

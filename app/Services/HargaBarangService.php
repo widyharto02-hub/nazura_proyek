@@ -23,14 +23,14 @@ class HargaBarangService
                 continue;
             }
 
-            $qtyBaru = (int) $details->sum('jumlah');
+            $qtyBaru = round((float) $details->sum('jumlah'), 2);
 
             if ($qtyBaru <= 0) {
                 continue;
             }
 
-            $stokSesudah = (int) $barang->stok;
-            $stokSebelum = max($stokSesudah - $qtyBaru, 0);
+            $stokSesudah = round((float) $barang->stok, 2);
+            $stokSebelum = max(round($stokSesudah - $qtyBaru, 2), 0);
             $hargaSebelum = (int) $barang->harga_beli;
             $hargaBaruInput = (int) round($this->resolveUnitPrice($details));
             $hargaSesudah = $this->calculateAveragePrice($stokSebelum, $hargaSebelum, $qtyBaru, $hargaBaruInput);
@@ -72,12 +72,12 @@ class HargaBarangService
             $oldItemDetails = $oldGrouped->get($barangId, collect());
             $newItemDetails = $newGrouped->get($barangId, collect());
 
-            $qtyLama = (int) $oldItemDetails->sum('jumlah');
+            $qtyLama = round((float) $oldItemDetails->sum('jumlah'), 2);
             $hargaLama = $qtyLama > 0 ? (int) round($this->resolveUnitPrice($oldItemDetails)) : null;
-            $qtyBaru = (int) $newItemDetails->sum('jumlah');
+            $qtyBaru = round((float) $newItemDetails->sum('jumlah'), 2);
             $hargaBaru = $qtyBaru > 0 ? (int) round($this->resolveUnitPrice($newItemDetails)) : null;
 
-            $stokSesudah = (int) $barang->stok;
+            $stokSesudah = round((float) $barang->stok, 2);
             $hargaSebelum = (int) $barang->harga_beli;
 
             [$hargaSesudah, $stokSebelum, $keterangan] = $this->recalculateFromAnchorOrFallback(
@@ -122,9 +122,9 @@ class HargaBarangService
                 continue;
             }
 
-            $qtyLama = (int) $details->sum('jumlah');
+            $qtyLama = round((float) $details->sum('jumlah'), 2);
             $hargaLama = $qtyLama > 0 ? (int) round($this->resolveUnitPrice($details)) : null;
-            $stokSesudah = (int) $barang->stok;
+            $stokSesudah = round((float) $barang->stok, 2);
             $hargaSebelum = (int) $barang->harga_beli;
 
             [$hargaSesudah, $stokSebelum, $keterangan] = $this->recalculateFromAnchorOrFallback(
@@ -162,9 +162,9 @@ class HargaBarangService
         Barang $barang,
         int $barangMasukId,
         string $proses,
-        int $qtyLama,
+        float $qtyLama,
         ?int $hargaLama,
-        int $qtyBaru,
+        float $qtyBaru,
         ?int $hargaBaru
     ): array {
         $anchor = LogHargaBarang::where('id_barang', $barang->id)
@@ -194,7 +194,7 @@ class HargaBarangService
 
     private function replayFromAnchor(int $barangId, LogHargaBarang $anchor): ?array
     {
-        $stok = (int) $anchor->stok_sebelum;
+        $stok = round((float) $anchor->stok_sebelum, 2);
         $harga = (int) $anchor->harga_sebelum;
 
         $mutasiList = MutasiStok::where('id_barang', $barangId)
@@ -213,16 +213,16 @@ class HargaBarangService
                 }
             }
 
-            if ((int) $mutasi->jumlah > 0 && $mutasi->id_barang_masuk) {
+            if ((float) $mutasi->jumlah > 0 && $mutasi->id_barang_masuk) {
                 $detail = BarangMasukDetail::where('id_masuk', $mutasi->id_barang_masuk)
                     ->where('id_barang', $barangId)
                     ->first();
 
                 $hargaMasuk = $detail ? (int) $detail->harga_beli : $harga;
-                $harga = $this->calculateAveragePrice($stok, $harga, (int) $mutasi->jumlah, $hargaMasuk);
+                $harga = $this->calculateAveragePrice($stok, $harga, round((float) $mutasi->jumlah, 2), $hargaMasuk);
             }
 
-            $stok += (int) $mutasi->jumlah;
+            $stok = round($stok + (float) $mutasi->jumlah, 2);
         }
 
         if (! $startFound) {
@@ -230,32 +230,32 @@ class HargaBarangService
         }
 
         return [
-            'stok_awal' => (int) $anchor->stok_sebelum,
+            'stok_awal' => round((float) $anchor->stok_sebelum, 2),
             'harga' => max($harga, 0),
         ];
     }
 
     private function fallbackRecalculate(
         Barang $barang,
-        int $qtyLama,
+        float $qtyLama,
         ?int $hargaLama,
-        int $qtyBaru,
+        float $qtyBaru,
         ?int $hargaBaru
     ): array {
-        $stokSesudah = (int) $barang->stok;
+        $stokSesudah = round((float) $barang->stok, 2);
         $hargaSebelum = (int) $barang->harga_beli;
-        $stokSebelum = max($stokSesudah - $qtyBaru + $qtyLama, 0);
+        $stokSebelum = max(round($stokSesudah - $qtyBaru + $qtyLama, 2), 0);
 
         if ($qtyLama <= 0 || $hargaLama === null) {
             return [
                 'stok_awal' => $stokSebelum,
                 'harga' => $qtyBaru > 0 && $hargaBaru !== null
-                    ? $this->calculateAveragePrice(max($stokSesudah - $qtyBaru, 0), $hargaSebelum, $qtyBaru, $hargaBaru)
+                    ? $this->calculateAveragePrice(max(round($stokSesudah - $qtyBaru, 2), 0), $hargaSebelum, $qtyBaru, $hargaBaru)
                     : $hargaSebelum,
             ];
         }
 
-        $stokDasar = $stokSebelum - $qtyLama;
+        $stokDasar = round($stokSebelum - $qtyLama, 2);
         $nilaiSebelum = ($stokSebelum * $hargaSebelum) - ($qtyLama * $hargaLama);
 
         if ($stokDasar < 0 || $nilaiSebelum < 0) {
@@ -276,7 +276,7 @@ class HargaBarangService
         ];
     }
 
-    private function calculateAveragePrice(int $qtyLama, int $hargaLama, int $qtyBaru, int $hargaBaru): int
+    private function calculateAveragePrice(float $qtyLama, int $hargaLama, float $qtyBaru, int $hargaBaru): int
     {
         $totalQty = $qtyLama + $qtyBaru;
 
@@ -291,7 +291,7 @@ class HargaBarangService
 
     private function resolveUnitPrice(Collection $details): float
     {
-        $qty = (int) $details->sum('jumlah');
+        $qty = (float) $details->sum('jumlah');
 
         if ($qty <= 0) {
             return 0;

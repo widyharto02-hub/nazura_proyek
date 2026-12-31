@@ -35,14 +35,14 @@ class LogHargaBarangController extends Controller
                 ->editColumn('proses', function ($row) {
                     return strtoupper((string) $row->proses);
                 })
-                ->editColumn('qty_lama', fn ($row) => $row->qty_lama ?? '-')
+                ->editColumn('qty_lama', fn ($row) => $row->qty_lama !== null ? rtrim(rtrim(number_format((float) $row->qty_lama, 2, ',', '.'), '0'), ',') : '-')
                 ->editColumn('harga_lama', fn ($row) => $row->harga_lama !== null ? number_format((int) $row->harga_lama, 0, ',', '.') : '-')
-                ->editColumn('qty_baru', fn ($row) => $row->qty_baru ?? '-')
+                ->editColumn('qty_baru', fn ($row) => $row->qty_baru !== null ? rtrim(rtrim(number_format((float) $row->qty_baru, 2, ',', '.'), '0'), ',') : '-')
                 ->editColumn('harga_baru_input', fn ($row) => $row->harga_baru_input !== null ? number_format((int) $row->harga_baru_input, 0, ',', '.') : '-')
                 ->editColumn('harga_sebelum', fn ($row) => number_format((int) $row->harga_sebelum, 0, ',', '.'))
                 ->editColumn('harga_sesudah', fn ($row) => number_format((int) $row->harga_sesudah, 0, ',', '.'))
-                ->editColumn('stok_sebelum', fn ($row) => number_format((int) $row->stok_sebelum, 0, ',', '.'))
-                ->editColumn('stok_sesudah', fn ($row) => number_format((int) $row->stok_sesudah, 0, ',', '.'))
+                ->editColumn('stok_sebelum', fn ($row) => rtrim(rtrim(number_format((float) $row->stok_sebelum, 2, ',', '.'), '0'), ','))
+                ->editColumn('stok_sesudah', fn ($row) => rtrim(rtrim(number_format((float) $row->stok_sesudah, 2, ',', '.'), '0'), ','))
                 ->make(true);
         }
 

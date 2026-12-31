@@ -148,9 +148,9 @@ class StockService
         $barang = Barang::find($barangId);
         if (!$barang) return;
 
-        $baselineQty = (int) ($barang->stok_awal ?? 0);
+        $baselineQty = round((float) ($barang->stok_awal ?? 0), 2);
         if ($baselineQty <= 0) {
-            $baselineQty = (int) ($barang->stok ?? 0);
+            $baselineQty = round((float) ($barang->stok ?? 0), 2);
         }
 
         if ($baselineQty <= 0) return;
@@ -179,9 +179,9 @@ class StockService
             ->orderBy('id')
             ->get();
 
-        $running = 0;
+        $running = 0.0;
         foreach ($mutasiList as $m) {
-            $running += $m->jumlah;
+            $running = round($running + (float) $m->jumlah, 2);
             $m->stok_sisa = $running;
             $m->save();
 
@@ -211,9 +211,9 @@ class StockService
                 'id_barang_masuk' => $mutasi->id_barang_masuk,
                 'id_barang_keluar' => $mutasi->id_barang_keluar,
                 'tipe' => $isMasuk ? 'MASUK' : 'KELUAR',
-                'masuk' => $isMasuk ? max((int) $mutasi->jumlah, 0) : 0,
-                'keluar' => $isMasuk ? 0 : abs((int) $mutasi->jumlah),
-                'stok' => (int) $mutasi->stok_sisa,
+                'masuk' => $isMasuk ? max(round((float) $mutasi->jumlah, 2), 0) : 0,
+                'keluar' => $isMasuk ? 0 : abs(round((float) $mutasi->jumlah, 2)),
+                'stok' => round((float) $mutasi->stok_sisa, 2),
             ]
         );
     }

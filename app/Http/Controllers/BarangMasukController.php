@@ -45,7 +45,7 @@ class BarangMasukController extends Controller
                     return Supplier::find($row->id_supplier)?->nama ?? 'Supplier Tidak Diketahui';
                 })
                 ->addColumn('jum_item', function ($row) {
-                    return number_format((int) $row->jum_item, 0, ',', '.');
+                    return rtrim(rtrim(number_format((float) $row->jum_item, 2, ',', '.'), '0'), ',');
                 })
                 ->addColumn('total_harga', function ($row) {
                     return '<div class="d-flex justify-content-between"><span>Rp.</span><span>' . number_format((int) $row->total_harga, 0, ',', '.') . '</span></div>';
@@ -133,7 +133,7 @@ class BarangMasukController extends Controller
                 'tanggal' => $pengajuan->tanggal,
                 'details' => $pengajuan->detail->map(fn ($detail) => [
                     'id_barang' => $detail->id_barang,
-                    'jumlah' => (int) $detail->jumlah,
+                    'jumlah' => (float) $detail->jumlah,
                     'harga_beli' => (int) $detail->harga_beli,
                     'keterangan' => $detail->keterangan,
                     'satuan' => $detail->barang?->satuan?->nama_satuan ?? '',
@@ -431,7 +431,7 @@ class BarangMasukController extends Controller
                 'total_harga' => (int) $data->total_harga,
                 'terbayar' => (int) $data->terbayar,
                 'sisa' => max((int) $data->total_harga - (int) $data->terbayar, 0),
-                'jum_item' => (int) $data->jum_item,
+                'jum_item' => (float) $data->jum_item,
                 'status' => $this->getPaymentStatusLabel($data),
                 'pembayaran' => $data->pembayaran
                     ->sortByDesc('id')
@@ -620,7 +620,7 @@ class BarangMasukController extends Controller
     private function syncDetail(BarangMasuk $data, Request $request): void
     {
         foreach ($request->id_barang as $index => $idBarang) {
-            $jumlah = (int) str_replace('.', '', $request->jumlah[$index]);
+            $jumlah = $this->parseDecimal($request->jumlah[$index]);
             $hargaBeli = (int) str_replace('.', '', $request->harga_beli[$index]);
 
             BarangMasukDetail::create([
@@ -629,7 +629,7 @@ class BarangMasukController extends Controller
                 'jumlah' => $jumlah,
                 'keterangan' => $request->keterangan[$index] ?? '',
                 'harga_beli' => $hargaBeli,
-                'sub_total' => $hargaBeli * $jumlah,
+                'sub_total' => (int) round($hargaBeli * $jumlah),
             ]);
         }
     }
@@ -639,16 +639,27 @@ class BarangMasukController extends Controller
         $totalHarga = 0;
 
         foreach ($request->id_barang as $index => $idBarang) {
-            $jumlah = (int) str_replace('.', '', $request->jumlah[$index]);
+            $jumlah = $this->parseDecimal($request->jumlah[$index]);
             $hargaBeli = (int) str_replace('.', '', $request->harga_beli[$index]);
 
-            $totalHarga += ($jumlah * $hargaBeli);
+            $totalHarga += (int) round($jumlah * $hargaBeli);
         }
 
         return [
             'total_harga' => $totalHarga,
             'jum_item' => count($request->id_barang),
         ];
+    }
+
+    private function parseDecimal($value): float
+    {
+        $normalized = trim((string) $value);
+        if (str_contains($normalized, ',')) {
+            $normalized = str_replace('.', '', $normalized);
+            $normalized = str_replace(',', '.', $normalized);
+        }
+
+        return round((float) $normalized, 2);
     }
 
     private function storeLampiran(BarangMasuk $data, Request $request): array

@@ -89,7 +89,7 @@
                                         <label for="jumlah_item_display" class="col-sm-2 col-form-label">Jumlah Item</label>
                                         <div class="col-sm-3">
                                             <input type="text" id="jumlah_item_display" class="form-control"
-                                                value="{{ number_format((int) $data->jum_item, 0, ',', '.') }}" readonly>
+                                                value="{{ rtrim(rtrim(number_format((float) $data->jum_item, 2, ',', '.'), '0'), ',') }}" readonly>
                                         </div>
                                     </div>
 
@@ -258,7 +258,7 @@
 
                 return [
                     'id_barang' => $detail->id_barang,
-                    'jumlah' => number_format((int) $detail->jumlah, 0, ',', '.'),
+                    'jumlah' => (float) $detail->jumlah,
                     'harga_beli' => number_format((int) $detail->harga_beli, 0, ',', '.'),
                     'keterangan' => $detail->keterangan,
                     'satuan' => $barang?->satuan?->nama_satuan ?? '',
@@ -316,7 +316,7 @@
                         </select>
                     </td>
                     <td>
-                        <input type="text" name="jumlah[]" class="form-control format-number" value="${item.jumlah ?? ''}" ${isReadOnly ? 'readonly' : ''}>
+                        <input type="text" name="jumlah[]" class="form-control format-decimal" value="${formatDecimal(item.jumlah)}" ${isReadOnly ? 'readonly' : ''}>
                     </td>
                     <td>
                         <input type="text" class="form-control satuan-field" value="${item.satuan ?? ''}" readonly>
@@ -409,9 +409,9 @@
             let jumlahItem = $('#barangTable tbody tr').length;
 
             $('#barangTable tbody tr').each(function() {
-                const jumlah = parseFormattedNumber($(this).find('input[name="jumlah[]"]').val());
+                const jumlah = unformatDecimal($(this).find('input[name="jumlah[]"]').val());
                 const harga = parseFormattedNumber($(this).find('input[name="harga_beli[]"]').val());
-                totalHarga += (jumlah * harga);
+                totalHarga += Math.round(jumlah * harga);
             });
 
             $('#jumlah_item_display').val(new Intl.NumberFormat('id-ID').format(jumlahItem));
@@ -678,15 +678,21 @@
             renderLampiranPreview();
         });
 
+        $(document).on('input', '.format-decimal', function() {
+            if (isReadOnly) {
+                return;
+            }
+            if ($(this).attr('name') === 'jumlah[]') {
+                refreshSummary();
+            }
+        });
+
         $(document).on('input', '.format-number', function() {
             if (isReadOnly) {
                 return;
             }
             let value = $(this).val().replace(/[^\d]/g, '');
             $(this).val(value ? new Intl.NumberFormat('id-ID').format(value) : '');
-            if ($(this).attr('name') === 'jumlah[]') {
-                refreshSummary();
-            }
 
             if ($(this).attr('name') === 'harga_beli[]') {
                 refreshSummary();

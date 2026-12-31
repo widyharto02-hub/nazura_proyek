@@ -206,7 +206,7 @@
                 <tr>
                     <td class="text-center">{{ $loop->iteration }}</td>
                     <td>{{ $det->barang?->nama ?? 'Barang #' . $det->id_barang }}</td>
-                    <td class="text-center">{{ number_format((float) $det->jumlah, 0, ',', '.') }}</td>
+                    <td class="text-center">{{ rtrim(rtrim(number_format((float) $det->jumlah, 2, ',', '.'), '0'), ',') }}</td>
                     <td class="text-center">{{ $det->barang?->satuan?->nama_satuan ?? '-' }}</td>
                     <td class="text-right">Rp {{ number_format((int) $det->harga_beli, 0, ',', '.') }}</td>
                     <td class="text-right">Rp {{ number_format((int) ($det->sub_total ?? $det->jumlah * $det->harga_beli), 0, ',', '.') }}</td>
